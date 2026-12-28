@@ -1,0 +1,33 @@
+name: Open a pull request
+
+# When one of these branches is uploaded, this opens its pull request. The newest commit's first line is the title,
+# the rest of its message is the description. It can't merge: that needs write access to the code, which it doesn't have.
+# Needs Settings, Actions, General, "Allow GitHub Actions to create and approve pull requests".
+on:
+  push:
+    branches: ["release-*", "update-*", "claude/**"]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  open:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Open it, unless it is open already
+        run: |
+          count=$(gh pr list --head "$BRANCH" --state open --json number --jq length)
+          if [ "$count" != 0 ]; then echo "It is open already."; exit 0; fi
+          title=$(git log -1 --format=%s)
+          body=$(git log -1 --format=%b)
+          gh pr create --base main --head "$BRANCH" --title "$title" --body "${body:-No description was given.}"
